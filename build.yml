@@ -1,0 +1,26 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: unpack
+        run: |
+          cat $(ls app4-*.txt | sort -V) | base64 -d | tar -xJ
+          M=$(ls imsak*.mp3 2>/dev/null | head -1); [ -n "$M" ] && cp "$M" app/src/main/assets/imsak.mp3
+          I=$(ls icon*.png 2>/dev/null | head -1); if [ -n "$I" ]; then convert "$I" -resize 192x192 app/src/main/res/drawable/launcher.png && rm app/src/main/res/drawable/launcher.xml; fi
+      - name: default adhan
+        run: |
+          get() { curl -fL --retry 3 -o "app/src/main/assets/$1" "$2" && file -b "app/src/main/assets/$1" | grep -qiE 'audio|mpeg'; }
+          get shia.mp3 "https://www.imamhossein.ca/wp-content/uploads/2020/06/Azan-Moazenzadeh-Ardebili.mp3" || get shia.mp3 "https://archive.org/download/Mp3CollectionAdzan/Adzan%20Syi%27ah.mp3" || rm -f app/src/main/assets/shia.mp3
+          get sunni.mp3 "https://archive.org/download/adhanclock-qurancube/Adhan%20Clock%20-%20Quran%20Cube%20-%20Final/Adhan%201%20-%20Makkah%20-%20Sheikh%20Ali%20Mulla%20-%20High%20Q.mp3" || rm -f app/src/main/assets/sunni.mp3
+      - run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: adhani-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
